@@ -64,6 +64,13 @@
 #include "gaussian.h"
 #include "shake256.h"
 
+#include <dogecoin/mem.h>
+
+#include <stdint.h>
+/* Enable mpfr_set_sj / mpfr_get_sj. `long` is only 32 bits on LLP64
+ * (Windows) and ILP32 targets, so the *_si variants cannot carry the
+ * 64-bit uniform words or the ~2^44-magnitude sign-path samples. */
+#define MPFR_USE_INTMAX_T 1
 #include <gmp.h>
 #include <mpfr.h>
 
@@ -143,7 +150,7 @@ static void unif_real_set_from_u64(mpfr_t dst, uint64_t u)
         s = (int64_t)u;
     }
     // upstream: mp_scl = 2^-(prec-1) = 2^-63; result = mp_scl * s.
-    mpfr_set_si(dst, (long)s, MPFR_RNDN);
+    mpfr_set_sj(dst, (intmax_t)s, MPFR_RNDN);
     mpfr_div_2ui(dst, dst, 63, MPFR_RNDN);
 }
 
@@ -153,18 +160,18 @@ static void unif_real_set_from_u64(mpfr_t dst, uint64_t u)
  * @param[in]  x       MPFR value to round.
  * @param[out] scratch Scratch MPFR variable.
  *
- * @return The value floor(x + 0.5) as a long.
+ * @return The value floor(x + 0.5) as an int64_t.
  */
-static long mp_round_half_up_to_long(mpfr_srcptr x, mpfr_t scratch)
+static int64_t mp_round_half_up_to_i64(mpfr_srcptr x, mpfr_t scratch)
 {
-    // scratch = x + 0.5 ; floor ; cast to long.
+    // scratch = x + 0.5 ; floor ; convert to int64_t.
     mpfr_set_d(scratch, 0.5, MPFR_RNDN);
     mpfr_add(scratch, x, scratch, MPFR_RNDN);
     mpfr_floor(scratch, scratch);
-    /* The samples never approach long range overflow at sigma=2^20
-     * (|v| < ~18*sigma). MPFR_RNDD is fine since the value is already
-     * an integer at this point. */
-    return mpfr_get_si(scratch, MPFR_RNDD);
+    /* Sign-path samples use sigma^2 = 2^80 (sigma = 2^40), so values reach
+     * ~2^44 and do NOT fit a 32-bit `long`; use intmax_t (>= 64 bits).
+     * MPFR_RNDD is fine since the value is already an integer here. */
+    return (int64_t)mpfr_get_sj(scratch, MPFR_RNDD);
 }
 
 /**
@@ -255,9 +262,9 @@ dogecoin_bool gaussian_sample_rounded_from_xof(int64_t* out,
         /* v[i]   = round_half_up(s_factor * x0)
          * v[i+1] = round_half_up(s_factor * x1) */
         mpfr_mul(t, s_factor, x0, MPFR_RNDN);
-        out[i]     = (int64_t)mp_round_half_up_to_long(t, scratch);
+        out[i]     = mp_round_half_up_to_i64(t, scratch);
         mpfr_mul(t, s_factor, x1, MPFR_RNDN);
-        out[i + 1] = (int64_t)mp_round_half_up_to_long(t, scratch);
+        out[i + 1] = mp_round_half_up_to_i64(t, scratch);
 
         i += 2;
     }
@@ -320,7 +327,10 @@ dogecoin_bool gaussian_sample_seed(int64_t* out, size_t n,
     uint8_t xof[8192];
     shake256(xof, sizeof(xof), seed, seed_len);
 
-    return gaussian_sample_rounded_from_xof(
+    dogecoin_bool ok = gaussian_sample_rounded_from_xof(
         out, n, lg_sigma2,
         xof, sizeof(xof), /*xof_consumed_bytes=*/NULL);
+    /* The XOF stream is derived from secret seeds (keygen s/e1, sign r/e2). */
+    dogecoin_mem_zero(xof, sizeof(xof));
+    return ok;
 }

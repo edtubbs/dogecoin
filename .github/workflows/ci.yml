@@ -175,8 +175,8 @@ jobs:
               make check $MAKEJOBS VERBOSE=1
             check-security: true
             check-symbols: false
-            dep-opts: "AVX2=1 MINGW=1"
-            config-opts: "--enable-experimental --enable-scrypt-sse2 --with-intel-avx2 --with-gui=qt5 --enable-c++14 --with-bip39"
+            dep-opts: "AVX2=1 MINGW=1 RACCOON_G=y"
+            config-opts: "--enable-experimental --enable-scrypt-sse2 --with-intel-avx2 --with-gui=qt5 --enable-c++14 --with-bip39 --with-liboqs --with-raccoon-g"
             goal: install
           - name: x86_64-macos
             host: x86_64-apple-darwin11
@@ -211,8 +211,8 @@ jobs:
               make check $MAKEJOBS VERBOSE=1
               qa/pull-tester/install-deps.sh
               qa/pull-tester/rpc-tests.py --coverage
-            dep-opts: "AVX2=1"
-            config-opts: "--enable-experimental --enable-scrypt-sse2 --with-intel-avx2 --with-bip39 --with-gui=qt5 --enable-zmq --enable-glibc-back-compat --enable-reduce-exports --enable-c++14"
+            dep-opts: "AVX2=1 RACCOON_G=y"
+            config-opts: "--enable-experimental --enable-scrypt-sse2 --with-intel-avx2 --with-bip39 --with-gui=qt5 --enable-zmq --enable-glibc-back-compat --enable-reduce-exports --enable-c++14 --with-liboqs --with-raccoon-g"
             goal: install
 
     runs-on: ubuntu-24.04
