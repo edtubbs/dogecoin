@@ -37,9 +37,8 @@
  * dogecoin_raccoong44_keypair / _sign / _verify / _hd_derive_*. This file
  * supplies the backend those entry points call into.
  *
- * raccoong_is_ready() returns false in this skeleton commit; the libdogecoin
- * API surface honours that and returns false on every call. The flag flips to
- * true only when Sessions 3-7 land and the committed KATs pass.
+ * raccoong_is_ready() returns true: all stages have landed and the committed
+ * byte-exact KATs pass. The backend is still experimental and unaudited.
  */
 
 #include "raccoong.h"

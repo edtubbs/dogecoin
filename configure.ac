@@ -265,6 +265,14 @@ AC_ARG_WITH([raccoon-g],
   [use_raccoon_g=$withval],
   [use_raccoon_g=no])
 
+dnl The PQC wallet/GUI paths (sign, decode, verify) are compiled under
+dnl ENABLE_LIBOQS, so --with-raccoon-g implies --with-liboqs, as the former
+dnl --with-liboqs-raccoon did. Without this, a raccoon-only build compiles
+dnl the port but exposes no usable GUI path.
+if test "x$use_raccoon_g" = "xyes"; then
+  use_liboqs=yes
+fi
+
 AC_ARG_ENABLE(man,
     [AS_HELP_STRING([--disable-man],
                     [do not install man pages (default is to install)])],,
@@ -1061,6 +1069,13 @@ if test "x$use_raccoon_g" = "xyes"; then
   AC_CHECK_HEADER([mpfr.h],[],[AC_MSG_ERROR([mpfr.h not found; install libmpfr-dev or build with depends RACCOON_G=y])])
   AC_CHECK_LIB([mpfr],[mpfr_init2],[RACCOON_G_LIBS="-lmpfr $RACCOON_G_LIBS"],
                [AC_MSG_ERROR([libmpfr not found; install libmpfr-dev or build with depends RACCOON_G=y])],[-lgmp])
+  dnl ntt.c / polyr.c use __uint128_t for 50-bit modular products; that type
+  dnl does not exist on 32-bit targets (i686, armhf), so fail early there.
+  AC_MSG_CHECKING([for __uint128_t (required by --with-raccoon-g)])
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[]],[[__uint128_t x = 1; x <<= 64; return (int)(x >> 64);]])],
+    [AC_MSG_RESULT([yes])],
+    [AC_MSG_RESULT([no])
+     AC_MSG_ERROR([--with-raccoon-g requires a 64-bit target with __uint128_t support (not available on i686/armhf)])])
   AC_DEFINE([ENABLE_RACCOON_G],[1],[Define to 1 to enable the in-tree Raccoon-G-44 C port])
   dnl ENABLE_LIBOQS_RACCOON is the Raccoon-G-44 visibility gate used across
   dnl src/pqc, src/qt, src/wallet, and src/test.
