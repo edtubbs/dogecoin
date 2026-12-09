@@ -54,6 +54,7 @@ EXPERIMENTAL_FEATURE
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDateTime>
+#include <QDir>
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QFile>
@@ -469,7 +470,7 @@ void WalletView::backupWalletEncrypted()
             CClientUIInterface::MSG_ERROR);
         return;
     }
-    const QString tempWalletFilename = tempWalletDir.filePath("wallet.dat");
+    const QString tempWalletFilename = QDir(tempWalletDir.path()).filePath("wallet.dat");
     if (!walletModel->backupWallet(tempWalletFilename)) {
         passphraseCleanup.clear();
         const bool removed = !QFile::exists(tempWalletFilename) || QFile::remove(tempWalletFilename);
