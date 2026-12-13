@@ -51,7 +51,7 @@ This direction is related to broader PQ discussions, including BIP 360, but is f
 
 ==Specification==
 
-'''Implementation status (non-normative):''' libdogecoin provides version 2 script construction, parsing, CLI builders, and an SPV reveal verifier that obtains TX_C and its input-0 prevout script from the configured wallet. Existing version 1 carrier outputs are anyone-can-spend and MUST NOT be used to protect funds.
+'''Implementation status:''' libdogecoin provides version 2 script construction, parsing, CLI builders, and an SPV reveal verifier that obtains TX_C and its input-0 prevout script from the configured wallet. Existing version 1 carrier outputs are anyone-can-spend and MUST NOT be used to protect funds.
 
 ===Phase 1: OP_RETURN Commitment Encoding===
 
@@ -226,13 +226,21 @@ redeemScript_carrier:
 
 The sender's TX_R signatures MUST use SIGHASH_ALL without ANYONECANPAY to authorize all inputs and outputs.
 
+The payload MUST be split canonically, without padding. <code>part_total</code>
+MUST equal ceil(<code>full_len</code> / 1335). In part-index order, each chunk
+MUST contain the next 445 bytes of the payload, or all remaining bytes if fewer
+than 445 remain. Any remaining chunk slots MUST be empty. Thus every part
+except the last contains exactly 1335 bytes, and the total carried data is
+exactly <code>full_len</code> bytes. Verifiers MUST reject padding, other chunk
+splits, and extra or missing parts.
+
 The 211-byte redeemScript commits to every data push, including empty chunks, preventing a third party from changing reveal data while reusing the sender's signature. All parts MUST agree on TAG8, part_total, restore_index, pk_len and full_len, and each part index MUST occur exactly once. Each carrier input MUST spend a distinct TX_C output whose P2SH hash matches that input's redeemScript. The redeemScript is per part; implementations MUST NOT identify carrier outputs by a fixed P2SH script.
 
 ====Phase 1: Verification using on-chain data only====
 
 Given TX_R:
 
-# Parse each carrier input and validate its TX_C outpoint and redeemScript. Reassemble parts in order, require at least full_len bytes, and truncate padding to full_len.
+# Parse each carrier input and validate its TX_C outpoint, redeemScript, canonical chunk split and part count. Reassemble exactly full_len bytes in part order.
 # Split FULL into pk and sig using pk_len.
 # Recompute commitment32 = SHA256(pk || sig) and match it against TX_C canonical tagged OP_RETURN.
 # Reconstruct TX_BASE by removing the commitment output and all carrier outputs, then add their total value to the output at the recorded restore_index. Reject invalid indices and value overflow.
@@ -278,13 +286,18 @@ SPV commitment detection operates in two modes depending on how PQ material is p
 
 TX_R MUST appear after TX_C, either later in the same block or at most 144 blocks after the TX_C block. This window permits delayed confirmation while bounding the block history a scanner must retain. Implementations with smaller local caches may miss eligible reveals and MUST NOT report those misses as invalid proofs.
 
+Libdogecoin's scanner retains at most 16 pending commitments and evicts the
+oldest when the table is full. A burst of commitments can therefore cause a
+valid reveal to be missed even within the 144-block window; a missing match
+does not establish that the reveal is invalid.
+
 ====SPV Carrier Commitment Validation Algorithm====
 
 Given a TX_R with carrier-tagged scriptSig(s):
 
 # Parse each carrier input's tag, header, and payload chunks.
 # Identify the PQC algorithm from the 8-byte tag: <code>FLC1FULL</code> (Falcon-512), <code>DIL2FULL</code> (ML-DSA-44), or <code>RCG4FULL</code> (Raccoon-G-44).
-# '''Multi-part reassembly:''' collect matching carrier-tagged inputs by <code>part_index</code> (0 to part_total-1), validate their TX_C outpoints, concatenate in order, and truncate to <code>full_len</code> bytes.
+# '''Multi-part reassembly:''' collect matching carrier-tagged inputs by <code>part_index</code> (0 to part_total-1), validate their TX_C outpoints and canonical chunk split, and concatenate exactly <code>full_len</code> bytes in order.
 # Split the reassembled payload FULL into public key (<code>pk_len</code> bytes) and signature (remaining bytes): <code>pk = FULL[0..pk_len)</code>, <code>sig = FULL[pk_len..full_len)</code>.
 # Recompute <code>commitment32 = SHA256(pk || sig)</code> using the algorithm-specific commit function.
 # Match the recomputed commitment to TX_C within the 144-block window and verify the PQ signature over the reconstructed TX_BASE sighash.
@@ -356,7 +369,7 @@ Canonical encoding requirements are mandatory to avoid ambiguous parsing and com
 
 For transaction-binding assurance, validators should verify that revealed PQ signatures are computed over the correct transaction sighash32 for the referenced input and hash type, then compare recomputed commitment32 against the tagged on-chain value.
 
-==Appendix: Existing libdogecoin tooling (non-normative)==
+==Reference Implementation==
 
 The legacy carrier commands implement version 1, whose outputs are anyone-can-spend; do not use them to protect funds. The version 2 CLI builders construct the sender-spendable format specified above. Tooling details here are informative, not wire-format requirements. The library includes components that:
 
@@ -383,9 +396,16 @@ The legacy CLI exposes:
 
 Raccoon-G HD derivation is implementation-specific and outside this Phase 1 wire format. The experimental implementation supports hardened and non-hardened private derivation, plus matching non-hardened public derivation for watch-only paths; chaincode-returning variants support continued derivation. As in BIP32, disclosure of a non-hardened child secret together with the parent public key and parent chaincode permits recovery of the parent secret, so applications should use hardened boundaries when this tradeoff is unacceptable.
 
-==Appendix: Version 2 mainnet examples (non-normative)==
+==Appendix: Version 2 mainnet examples==
 
 The following Phase 1 carrier format version 2 transactions were confirmed on mainnet on 2026-12-09. Version 2 refers to the carrier format, not Phase 2 consensus. Each reveal spends all of its commitment transaction's carrier outputs. The libdogecoin SPV verifier used wallet-authenticated TX_C and input-0 previous-output data to reconstruct TX_BASE and verify the reveal signature and carrier linkage. These checks do not bind the PQ key to spend authority.
+
+The cascade used a preparatory self-payment
+<code>344406505a656016fa6b07cfa4c8336384a2a9587b55ca8691dce303ba78a427</code>
+at height 6491773 so the scanner's wallet could supply the first TX_C input's
+previous output. Each TX_C has a 0.01 DOGE output at vout 0, change at vout 1,
+the tagged commitment at vout 2, and 0.25 DOGE per carrier output thereafter.
+Each TX_R returns the carrier value remaining after its fee to the sender.
 
 ===Falcon-512===
 
@@ -393,8 +413,11 @@ The following Phase 1 carrier format version 2 transactions were confirmed on ma
 * TX_R: [https://chain.so/tx/DOGE/ce4b64cf60a1cfa549acc24512bb68393f6b9ced86053e43ac578ef4eb46bfd1 ce4b64cf60a1cfa549acc24512bb68393f6b9ced86053e43ac578ef4eb46bfd1], block 6491775.
 * Commitment: <code>d40aeac498339264a8909cac07fde6f2cbfd8b7a78bbbf8c04cfd1a3cec91dcc</code>; 2 carrier parts; restore index 1.
 * TX_BASE sighash: <code>3be44e38ea13cf1943360bb22579f947822eaaef37db96d27eccc92ddc6064fe</code>.
+* TX_C: OP_RETURN <code>6a24 464c4331 d40aeac498339264a8909cac07fde6f2cbfd8b7a78bbbf8c04cfd1a3cec91dcc</code>; carrier outputs vout 3–4; size 337 bytes; fee 0.2 DOGE.
+* TX_R: 897-byte public key, 656-byte signature; size 2304 bytes; fee 0.4 DOGE; output 0.1 DOGE. Largest carrier scriptSig: 1648 bytes.
 
 <source>
+DEBUG: [falcon-commit] Pending at height=6491774 txpos=13 commit=d40aeac498339264a8909cac07fde6f2cbfd8b7a78bbbf8c04cfd1a3cec91dcc source=op_return
 DEBUG: [falcon-v2] Reveal signature and carrier verification PASSED at height=6491775 txpos=15 txc=9b9eb8d259db6086bc625dbd59b328a0c599ba63ff4e7c460ebfd0eb5c6c84a3 txr=ce4b64cf60a1cfa549acc24512bb68393f6b9ced86053e43ac578ef4eb46bfd1 commit=d40aeac498339264a8909cac07fde6f2cbfd8b7a78bbbf8c04cfd1a3cec91dcc
 </source>
 
@@ -404,8 +427,11 @@ DEBUG: [falcon-v2] Reveal signature and carrier verification PASSED at height=64
 * TX_R: [https://chain.so/tx/DOGE/3a8aae4c79dc8569777b917a5866c3f7a0aa0d9e2fde01ae05a62ac9bf87367c 3a8aae4c79dc8569777b917a5866c3f7a0aa0d9e2fde01ae05a62ac9bf87367c], block 6491789.
 * Commitment: <code>6cad5c7fd8fe684252b389196e32ee9bcf297fee4e0cdf6ef3a522de89504183</code>; 3 carrier parts; restore index 1.
 * TX_BASE sighash: <code>50c1a4273dc8e82606eb08ee7cb2c17ad1f98036fb8de48ad9887c876aee83ed</code>.
+* TX_C: OP_RETURN <code>6a24 44494c32 6cad5c7fd8fe684252b389196e32ee9bcf297fee4e0cdf6ef3a522de89504183</code>; carrier outputs vout 3–5; size 369 bytes; fee 0.2 DOGE.
+* TX_R: 1312-byte public key, 2420-byte signature; size 4842 bytes; fee 0.6 DOGE; output 0.15 DOGE. Largest carrier scriptSig: 1648 bytes.
 
 <source>
+DEBUG: [dilithium-commit] Pending at height=6491788 txpos=32 commit=6cad5c7fd8fe684252b389196e32ee9bcf297fee4e0cdf6ef3a522de89504183 source=op_return
 DEBUG: [mldsa44-v2] Reveal signature and carrier verification PASSED at height=6491789 txpos=37 txc=c885a52248c3dc30a634c026ae6be7d85df34f2fa2655ee001a4765cac348966 txr=3a8aae4c79dc8569777b917a5866c3f7a0aa0d9e2fde01ae05a62ac9bf87367c commit=6cad5c7fd8fe684252b389196e32ee9bcf297fee4e0cdf6ef3a522de89504183
 </source>
 
@@ -415,14 +441,21 @@ DEBUG: [mldsa44-v2] Reveal signature and carrier verification PASSED at height=6
 * TX_R: [https://chain.so/tx/DOGE/2faedcfed343d166a9f1b1a935c102be19ec5b0cba395c305188d12bb9be57e4 2faedcfed343d166a9f1b1a935c102be19ec5b0cba395c305188d12bb9be57e4], block 6491790, transaction position 21.
 * Commitment: <code>e0ba9f12decf679ba9884b12814e60a109f68e0e87c1f54d2dbc24b4835248c0</code>; 28 carrier parts; restore index 1.
 * TX_BASE sighash: <code>dff0efa5c1349f9c2aa67f34b36131e7bf6f65db0cdc65787e0c4cb03227fac9</code>.
+* TX_C: OP_RETURN <code>6a24 52434734 e0ba9f12decf679ba9884b12814e60a109f68e0e87c1f54d2dbc24b4835248c0</code>; carrier outputs vout 3–30; size 1169 bytes; fee 0.2 DOGE.
+* TX_R: 16144-byte public key, 20768-byte signature; size 46909 bytes; fee 5.6 DOGE; output 1.4 DOGE. Largest carrier scriptSig: 1648 bytes.
 
 <source>
+DEBUG: [raccoong-commit] Pending at height=6491790 txpos=20 commit=e0ba9f12decf679ba9884b12814e60a109f68e0e87c1f54d2dbc24b4835248c0 source=op_return
 DEBUG: [raccoong-v2] Reveal signature and carrier verification PASSED at height=6491790 txpos=21 txc=c651e74aa858bb6f3ad7eea57ef3c11f20105c81af0f56845f21d2968c40d420 txr=2faedcfed343d166a9f1b1a935c102be19ec5b0cba395c305188d12bb9be57e4 commit=e0ba9f12decf679ba9884b12814e60a109f68e0e87c1f54d2dbc24b4835248c0
 </source>
 
-The complete original SPV output is recorded in <code>doc/phase1-mainnet-2026-12-09-spv.log</code>, with run details in <code>doc/phase1-mainnet-2026-12-09.log</code>.
+The excerpts above are from the original SPV scans. Local builder checks also
+rejected a modified PQ signature for each algorithm and a contextless
+verification attempt for the ML-DSA-44 signature; those negative checks were
+not on-chain transactions. The original <code>such</code> console output was
+not retained.
 
-==Appendix: Historical mainnet examples (non-normative)==
+==Appendix: Historical mainnet examples==
 
 These historical transactions use the unsafe version 1 carrier, not the revised version 2 format. Their logs are historical observations, not evidence that a version 2 proof has been verified.
 

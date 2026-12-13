@@ -614,31 +614,72 @@ BOOST_AUTO_TEST_CASE(pqc_carrier_v2_reconstructs_two_three_and_twenty_eight_part
     }
 }
 
-BOOST_AUTO_TEST_CASE(pqc_carrier_v2_accepts_minimal_small_pushes_and_padding)
+BOOST_AUTO_TEST_CASE(pqc_carrier_v2_requires_canonical_chunks)
 {
     const std::vector<unsigned char> tag(PQC_CARRIER_TAG_FALCON,
                                           PQC_CARRIER_TAG_FALCON + 8);
     const std::vector<unsigned char> header = ParseHex("0200010000010002");
-    const std::vector<unsigned char> chunks[] = {{1}, {2}, {0x81}};
-    CScript redeem;
-    redeem << CARRIER_TEST_SENDER_KEY << OP_CHECKSIGVERIFY;
-    const auto append_hash = [&redeem](const std::vector<unsigned char>& data) {
-        std::vector<unsigned char> digest(CSHA256::OUTPUT_SIZE);
-        CSHA256().Write(data.data(), data.size()).Finalize(digest.data());
-        redeem << OP_SHA256 << digest << OP_EQUALVERIFY;
+    const auto build_script = [&tag](const std::vector<unsigned char>& hdr,
+                                    const std::vector<std::vector<unsigned char>>& chunks,
+                                    CScript& redeem) {
+        redeem = CScript() << CARRIER_TEST_SENDER_KEY << OP_CHECKSIGVERIFY;
+        const auto append_hash = [&redeem](const std::vector<unsigned char>& data) {
+            std::vector<unsigned char> digest(CSHA256::OUTPUT_SIZE);
+            CSHA256().Write(data.data(), data.size()).Finalize(digest.data());
+            redeem << OP_SHA256 << digest << OP_EQUALVERIFY;
+        };
+        append_hash(chunks[2]);
+        append_hash(chunks[1]);
+        append_hash(chunks[0]);
+        append_hash(hdr);
+        append_hash(tag);
+        redeem << OP_TRUE;
+        CScript script = CScript() << tag << hdr;
+        for (const auto& chunk : chunks) {
+            if (chunk.size() == 1 && chunk[0] >= 1 && chunk[0] <= 16) {
+                script << CScript::EncodeOP_N(chunk[0]);
+            } else if (chunk.size() == 1 && chunk[0] == 0x81) {
+                script << OP_1NEGATE;
+            } else {
+                script << chunk;
+            }
+        }
+        script << CarrierTestEcdsaSignature()
+               << std::vector<unsigned char>(redeem.begin(), redeem.end());
+        return script;
     };
-    append_hash(chunks[2]);
-    append_hash(chunks[1]);
-    append_hash(chunks[0]);
-    append_hash(header);
-    append_hash(tag);
-    redeem << OP_TRUE;
-    const CScript script_sig = CScript() << tag << header << OP_1 << OP_2
-        << OP_1NEGATE << CarrierTestEcdsaSignature()
-        << std::vector<unsigned char>(redeem.begin(), redeem.end());
+    CScript redeem;
+    const CScript script_sig = build_script(header, {{1, 2}, {}, {}}, redeem);
+
+    PQCCommitmentType type;
+    PQCCarrierHeader parsed_header;
+    std::vector<unsigned char> payload, sender_key, sender_signature;
+    CScript parsed_redeem;
+    const auto parses = [&](const CScript& script) {
+        return PQCParseCarrierPartScriptSigV2(script, type, parsed_header, payload,
+                                               sender_key, sender_signature, parsed_redeem);
+    };
+    BOOST_REQUIRE(parses(script_sig));
+    CScript unused_redeem;
+    BOOST_CHECK(!parses(build_script(header, {{1, 2}, {0x81}, {}}, unused_redeem)));
+    BOOST_CHECK(!parses(build_script(header, {{1}, {2}, {}}, unused_redeem)));
+    BOOST_CHECK(!parses(build_script(ParseHex("0200020000010002"),
+                                     {{1, 2}, {}, {}}, unused_redeem)));
+    BOOST_CHECK(parses(build_script(ParseHex("02000100000101be"),
+                                    {std::vector<unsigned char>(445, 0x33), {0x81}, {}},
+                                    unused_redeem)));
+    const std::vector<unsigned char> last_part_header = ParseHex("0201020000010538");
+    BOOST_CHECK(parses(build_script(last_part_header, {{1}, {}, {}}, unused_redeem)));
+    BOOST_CHECK(!parses(build_script(last_part_header, {{1}, {2}, {}}, unused_redeem)));
+    BOOST_CHECK(!parses(build_script(ParseHex("0200010000010538"),
+                                     {std::vector<unsigned char>(445, 0x33),
+                                      std::vector<unsigned char>(445, 0x33),
+                                      std::vector<unsigned char>(445, 0x33)},
+                                     unused_redeem)));
 
     uint256 commitment;
-    BOOST_REQUIRE(PQCComputeCommitment(chunks[0], chunks[1], commitment));
+    const std::vector<unsigned char> expected_pk{1}, expected_sig{2};
+    BOOST_REQUIRE(PQCComputeCommitment(expected_pk, expected_sig, commitment));
     CScript commitment_script;
     BOOST_REQUIRE(PQCBuildCommitmentScript(PQCCommitmentType::FALCON512,
                                             commitment, commitment_script));
@@ -650,15 +691,13 @@ BOOST_AUTO_TEST_CASE(pqc_carrier_v2_accepts_minimal_small_pushes_and_padding)
     CMutableTransaction txr;
     txr.vin.emplace_back(COutPoint(CTransaction(txc).GetHash(), 2), script_sig);
 
-    PQCCommitmentType type;
-    PQCCarrierHeader parsed_header;
     std::vector<unsigned char> pk, signature;
     CMutableTransaction base;
     CAmount cost;
     BOOST_REQUIRE(PQCVerifyAndReconstructTxBaseV2(CTransaction(txc), CTransaction(txr),
         type, parsed_header, pk, signature, base, cost));
-    BOOST_CHECK(pk == chunks[0]);
-    BOOST_CHECK(signature == chunks[1]);
+    BOOST_CHECK(pk == expected_pk);
+    BOOST_CHECK(signature == expected_sig);
     BOOST_CHECK_EQUAL(cost, COIN);
 }
 

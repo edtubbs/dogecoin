@@ -376,11 +376,15 @@ bool ValidateV2CarrierChunks(const PQCCarrierHeader& header,
                              const std::vector<unsigned char> chunks[3],
                              size_t& total_length)
 {
-    (void)header;
+    const size_t capacity = PQC_CARRIER_PAYLOAD_PER_PART;
+    if (header.part_total != (header.full_len + capacity - 1) / capacity) return false;
+    size_t remaining = header.full_len - static_cast<size_t>(header.part_index) * capacity;
     total_length = 0;
     for (size_t i = 0; i < PQC_CARRIER_CHUNKS_PER_PART; ++i) {
-        if (chunks[i].size() > PQC_CARRIER_MAX_CHUNK_BYTES) return false;
-        total_length += chunks[i].size();
+        const size_t expected = std::min(remaining, static_cast<size_t>(PQC_CARRIER_MAX_CHUNK_BYTES));
+        if (chunks[i].size() != expected) return false;
+        total_length += expected;
+        remaining -= expected;
     }
     return true;
 }
@@ -447,8 +451,7 @@ bool CollectAndValidateV2Parts(const CTransaction& txc, const CTransaction& txr,
             parts[i].type != commitment_type) return false;
         full_payload.insert(full_payload.end(), parts[i].payload.begin(), parts[i].payload.end());
     }
-    if (full_payload.size() < first.full_len) return false;
-    full_payload.resize(first.full_len);
+    if (full_payload.size() != first.full_len) return false;
     pq_pubkey.assign(full_payload.begin(), full_payload.begin() + first.pk_len);
     pq_signature.assign(full_payload.begin() + first.pk_len, full_payload.end());
     uint256 calculated_commitment;
