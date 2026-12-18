@@ -245,9 +245,21 @@ AC_ARG_WITH([liboqs],
 
 AC_ARG_WITH([raccoon-g],
   [AS_HELP_STRING([--with-raccoon-g],
-  [enable the in-tree Raccoon-G-44 port under src/raccoon_g/ (requires GMP and MPFR; default is no)])],
+  [enable the in-tree Raccoon-G-44 port under src/raccoon_g/ (also enables liboqs; requires GMP and MPFR; default is no)])],
   [use_raccoon_g=$withval],
   [use_raccoon_g=no])
+
+if test "x$use_raccoon_g" = "xyes"; then
+  dnl Raccoon-G uses __uint128_t for wide modular arithmetic. Check this
+  dnl before dependency discovery so unsupported compilers fail promptly.
+  AC_CHECK_TYPES([__uint128_t], [],
+    [AC_MSG_ERROR([Raccoon-G requires compiler support for __uint128_t])],
+    [[#include <stdint.h>]])
+
+  dnl Make sure liboqs is discovered below, before the feature conditionals
+  dnl and defines are emitted later in configure.
+  use_liboqs=yes
+fi
 
 AC_ARG_ENABLE(man,
     [AS_HELP_STRING([--disable-man],

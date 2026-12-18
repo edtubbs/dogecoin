@@ -323,7 +323,7 @@ For carrier mode transactions:
 
 * '''TX_C''' (commitment + carrier outputs): minimum relay fee is 100000 koinu (0.001 DOGE), matching Dogecoin's default <code>minrelaytxfee</code>.
 * '''TX_R''' (reveal, spending carrier outputs): relay fees scale with transaction size and depend on node policy.
-* '''Carrier output value:''' choose values that satisfy applicable dust and relay policy and provide sufficient funding for the TX_R fee. Relay acceptance is policy-dependent.
+* '''Carrier output value:''' choose values that satisfy applicable dust and relay policy and provide sufficient funding for the TX_R fee. Relay acceptance is policy-dependent. The carrier output values and transaction fees shown in the mainnet examples are empirical observations, not protocol minimums. They reflect the lowest values and fees confirmed on mainnet. Higher values and fees were used for larger carriers such as Raccoon-G.
 
 ===Signature Transition Model (secp256k1 -> PQC)===
 

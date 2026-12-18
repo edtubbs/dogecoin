@@ -12,6 +12,7 @@
 #include "config/bitcoin-config.h"
 
 #include "crypto/sha256.h"
+#include "raccoon_g/dogecoin/random.h"
 #include "raccoon_g/raccoong.h"
 #include "raccoon_g/thrc.h"
 #include "test/test_bitcoin.h"
@@ -60,6 +61,16 @@ struct ScopedRaccoongCounters {
     } while (0)
 
 BOOST_FIXTURE_TEST_SUITE(pqc_raccoong_kat_tests, BasicTestingSetup)
+
+BOOST_AUTO_TEST_CASE(raccoong_random_bytes_large_request)
+{
+    unsigned char bytes[67] = {};
+    bytes[0] = 0x5a;
+    bytes[66] = 0xa5;
+    BOOST_REQUIRE(dogecoin_random_bytes(bytes + 1, 65, 0));
+    BOOST_CHECK_EQUAL(bytes[0], 0x5a);
+    BOOST_CHECK_EQUAL(bytes[66], 0xa5);
+}
 
 BOOST_AUTO_TEST_CASE(raccoong_polyr_kat)         { RUN_RACCOONG_KAT(raccoong_polyr); }
 BOOST_AUTO_TEST_CASE(raccoong_ntt_kat)           { RUN_RACCOONG_KAT(raccoong_ntt); }

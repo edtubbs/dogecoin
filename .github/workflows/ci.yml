@@ -249,12 +249,14 @@ jobs:
               update-binfmts --display
             run-bench: false
             test-script: |
+              export PATH="$PWD/depends/x86_64-w64-mingw32/bin:$PATH"
               x86_64-w64-mingw32-objdump -f depends/x86_64-w64-mingw32/lib/liboqs.a | grep -q 'file format pe-x86-64'
               make check $MAKEJOBS VERBOSE=1
+              src/test/test_dogecoin.exe --run_test='pqc_*'
             check-security: true
             check-symbols: false
-            dep-opts: "AVX2=1 MINGW=1 PQC=1"
-            config-opts: "--enable-experimental --enable-scrypt-sse2 --with-intel-avx2 --with-gui=qt5 --with-liboqs --enable-c++14"
+            dep-opts: "AVX2=1 MINGW=1 PQC=1 RACCOON_G=y"
+            config-opts: "--enable-experimental --enable-scrypt-sse2 --with-intel-avx2 --with-gui=qt5 --with-raccoon-g --enable-c++14"
             goal: install
           - name: x86_64-macos
             host: x86_64-apple-darwin11

@@ -109,6 +109,8 @@ For a liboqs-enabled build, install CMake and build the dependencies with
 depends command and `--with-raccoon-g` to configure for Raccoon-G. Changing
 dependency options and rebuilding replaces the host prefix with the newly
 selected packages; rebuild it with `PQC=1` before configuring with liboqs.
+`--with-raccoon-g` also enables liboqs and requires compiler support for
+`__uint128_t`; unsupported targets fail at configure time.
 The download targets also honor `PQC=1` and `RACCOON_G=y`.
 
 ### Other documentation
