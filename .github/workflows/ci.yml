@@ -246,7 +246,15 @@ jobs:
             test-script: |
               export PATH="$PWD/depends/x86_64-w64-mingw32/bin:$PATH"
               export WINEPATH="$(winepath -w "$PWD/depends/x86_64-w64-mingw32/bin")${WINEPATH:+;$WINEPATH}"
+              for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll libssp-0.dll; do
+                dll_path="$(x86_64-w64-mingw32-g++ -print-file-name="$dll")"
+                test -f "$dll_path" || { echo "Missing MinGW runtime: $dll" >&2; exit 1; }
+                export WINEPATH="$WINEPATH;$(winepath -w "$(dirname "$dll_path")")"
+              done
               x86_64-w64-mingw32-objdump -f depends/x86_64-w64-mingw32/lib/liboqs.a | grep -q 'file format pe-x86-64'
+              for dll in libgmp-10.dll libmpfr-6.dll; do
+                x86_64-w64-mingw32-objdump -f "depends/x86_64-w64-mingw32/bin/$dll" | grep -q 'file format pei-x86-64'
+              done
               make check $MAKEJOBS VERBOSE=1
               src/test/test_dogecoin.exe --run_test='pqc_*'
             check-security: true
