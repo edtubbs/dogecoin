@@ -10,6 +10,7 @@ $(package)_sha256_hash=a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c4
 define $(package)_set_vars
 $(package)_config_opts=--enable-shared --disable-static --enable-cxx=no
 $(package)_config_opts+=--with-pic
+$(package)_config_env=CC_FOR_BUILD=$(build_CC)
 endef
 
 define $(package)_config_cmds
