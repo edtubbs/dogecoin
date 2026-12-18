@@ -250,6 +250,7 @@ jobs:
             run-bench: false
             test-script: |
               export PATH="$PWD/depends/x86_64-w64-mingw32/bin:$PATH"
+              export WINEPATH="$(winepath -w "$PWD/depends/x86_64-w64-mingw32/bin")${WINEPATH:+;$WINEPATH}"
               x86_64-w64-mingw32-objdump -f depends/x86_64-w64-mingw32/lib/liboqs.a | grep -q 'file format pe-x86-64'
               make check $MAKEJOBS VERBOSE=1
               src/test/test_dogecoin.exe --run_test='pqc_*'
