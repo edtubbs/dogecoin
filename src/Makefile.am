@@ -631,10 +631,20 @@ check-symbols: $(bin_PROGRAMS)
 	@echo "Checking glibc back compat..."
 	$(AM_V_at) $(PYTHON) $(top_srcdir)/contrib/devtools/symbol-check.py $(bin_PROGRAMS)
 
+if TARGET_WINDOWS
+if ENABLE_RACCOON_G
+security_check_programs = $(foreach program,$(bin_PROGRAMS),$(dir $(program)).libs/$(notdir $(program)))
+else
+security_check_programs = $(bin_PROGRAMS)
+endif
+else
+security_check_programs = $(bin_PROGRAMS)
+endif
+
 check-security: $(bin_PROGRAMS)
 if HARDEN
 	@echo "Checking binary security..."
-	$(AM_V_at) $(PYTHON) $(top_srcdir)/contrib/devtools/security-check.py $(bin_PROGRAMS)
+	$(AM_V_at) $(PYTHON) $(top_srcdir)/contrib/devtools/security-check.py $(security_check_programs)
 endif
 
 %.pb.cc %.pb.h: %.proto
