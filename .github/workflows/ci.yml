@@ -139,11 +139,11 @@ jobs:
             run-bench: false
             test-script: |
               make $MAKEJOBS -C src test/test_dogecoin
-              export LD_LIBRARY_PATH="$PWD/depends/${{ matrix.host }}/lib"
+              export LD_LIBRARY_PATH="$PWD/depends/x86_64-unknown-linux-gnu/lib"
               readelf -d src/test/test_dogecoin | grep -E 'NEEDED.*libmpfr\.so'
-              readelf -d "depends/${{ matrix.host }}/lib/libmpfr.so" | grep -E 'NEEDED.*libgmp\.so'
-              ldd src/test/test_dogecoin | grep -F "$PWD/depends/${{ matrix.host }}/lib/libmpfr.so"
-              ldd src/test/test_dogecoin | grep -F "$PWD/depends/${{ matrix.host }}/lib/libgmp.so"
+              readelf -d depends/x86_64-unknown-linux-gnu/lib/libmpfr.so | grep -E 'NEEDED.*libgmp\.so'
+              ldd src/test/test_dogecoin | grep -F "$PWD/depends/x86_64-unknown-linux-gnu/lib/libmpfr.so"
+              ldd src/test/test_dogecoin | grep -F "$PWD/depends/x86_64-unknown-linux-gnu/lib/libgmp.so"
               src/test/test_dogecoin --run_test='pqc_*'
             dep-opts: "NO_QT=1 PQC=1 RACCOON_G=y"
             config-opts: "--with-gui=no --enable-experimental --enable-c++14 --with-liboqs --with-raccoon-g"
